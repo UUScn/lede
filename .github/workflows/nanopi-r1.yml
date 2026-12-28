@@ -1,0 +1,77 @@
+name: NanoPi R1 SD card test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Free space on the GitHub-hosted runner
+        if: runner.environment == 'github-hosted'
+        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+
+      - name: Prepare build environment
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            autoconf automake autopoint binutils bison build-essential bzip2 clang \
+            cmake cpio curl device-tree-compiler file flex g++-multilib gawk gettext \
+            git gperf help2man intltool libelf-dev libgmp-dev libltdl-dev libmpc-dev \
+            libmpfr-dev libncurses-dev libreadline-dev libssl-dev libtool llvm \
+            ninja-build patch pkg-config python3-dev python3-distutils python3-pyelftools \
+            python3-setuptools rsync subversion swig texinfo time unzip wget xxd \
+            xz-utils zlib1g-dev zstd
+          df -h .
+
+      - name: Install packages and LuCI feeds
+        run: |
+          grep -E '^src-git (packages|luci) ' feeds.conf.default > feeds.conf
+          ./scripts/feeds update -a
+          ./scripts/feeds install -a
+
+      - name: Configure NanoPi R1 and check required packages
+        run: |
+          cp .github/configs/nanopi-r1.config .config
+          make defconfig
+          for option in TARGET_sunxi_cortexa7_DEVICE_friendlyarm_nanopi-r1 \
+            TARGET_ROOTFS_EXT4FS PACKAGE_u-boot-nanopi_r1 PACKAGE_kmod-usb-net-rtl8152 \
+            PACKAGE_kmod-brcmfmac PACKAGE_cypress-firmware-43430-sdio \
+            PACKAGE_brcmfmac-nvram-43430-sdio PACKAGE_luci LUCI_LANG_zh_Hans; do
+            grep -Fx "CONFIG_${option}=y" .config || {
+              echo "::error::Missing CONFIG_${option}=y after make defconfig"
+              exit 1
+            }
+          done
+
+      - name: Download sources
+        run: make download -j8 || make download -j1 V=s
+
+      - name: Build firmware
+        run: make -j"$(nproc)" || make -j1 V=s
+
+      - name: Verify and collect SD card image
+        run: |
+          mkdir artifact
+          cp .config artifact/nanopi-r1.config
+          output=bin/targets/sunxi/cortexa7
+          cp "$output"/*-friendlyarm_nanopi-r1-ext4-sdcard.img.gz \
+            "$output"/*.manifest "$output"/*.buildinfo artifact/
+          cd artifact
+          gzip -t *.img.gz
+          sha256sum *.img.gz > sha256sums
+
+      - name: Upload SD card image and build configuration
+        uses: actions/upload-artifact@v7
+        with:
+          name: nanopi-r1-sdcard
+          path: artifact/
+          if-no-files-found: error
+          retention-days: 7
