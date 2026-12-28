@@ -24,12 +24,14 @@ PKG_BUILD_PARALLEL:=1
 
 PKG_MAINTAINER:=Zoltan HERPAI <wigyori@uid0.hu>
 
+PKG_APK_VERSION:=$(PKG_RELEASE)~$(PKG_SOURCE_VERSION)
+
 include $(INCLUDE_DIR)/package.mk
 
 define Package/opensbi
     SECTION:=boot
     CATEGORY:=Boot Loaders
-    DEPENDS:=@(TARGET_sifiveu||TARGET_allwinner)
+    DEPENDS:=@(TARGET_sifiveu||TARGET_d1)
     URL:=https://github.com/riscv/opensbi/blob/master/README.md
     VARIANT:=$(subst _,/,$(subst opensbi_,,$(1)))
     TITLE:=OpenSBI generic

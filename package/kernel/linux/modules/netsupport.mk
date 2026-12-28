@@ -236,6 +236,7 @@ $(eval $(call KernelPackage,ipsec))
 IPSEC4-m = \
 	ipv4/ah4 \
 	ipv4/esp4 \
+	$(if $(CONFIG_TARGET_zte),ipv4/esp4_offload) \
 	ipv4/ipcomp \
 	ipv4/xfrm4_tunnel
 
@@ -248,7 +249,7 @@ define KernelPackage/ipsec4
 	CONFIG_INET_ESP \
 	CONFIG_INET_IPCOMP \
 	CONFIG_INET_XFRM_TUNNEL \
-	CONFIG_INET_ESP_OFFLOAD=n
+	CONFIG_INET_ESP_OFFLOAD=$(if $(CONFIG_TARGET_zte),m,n)
   FILES:=$(foreach mod,$(IPSEC4-m),$(LINUX_DIR)/net/$(mod).ko)
   AUTOLOAD:=$(call AutoLoad,32,$(notdir $(IPSEC4-m)))
 endef
@@ -268,6 +269,7 @@ $(eval $(call KernelPackage,ipsec4))
 IPSEC6-m = \
 	ipv6/ah6 \
 	ipv6/esp6 \
+	$(if $(CONFIG_TARGET_zte),ipv6/esp6_offload) \
 	ipv6/ipcomp6 \
 	ipv6/xfrm6_tunnel
 
@@ -280,7 +282,7 @@ define KernelPackage/ipsec6
 	CONFIG_INET6_ESP \
 	CONFIG_INET6_IPCOMP \
 	CONFIG_INET6_XFRM_TUNNEL \
-	CONFIG_INET6_ESP_OFFLOAD=n
+	CONFIG_INET6_ESP_OFFLOAD=$(if $(CONFIG_TARGET_zte),m,n)
   FILES:=$(foreach mod,$(IPSEC6-m),$(LINUX_DIR)/net/$(mod).ko)
   AUTOLOAD:=$(call AutoLoad,32,$(notdir $(IPSEC6-m)))
 endef
@@ -814,6 +816,7 @@ $(eval $(call KernelPackage,sched-act-vlan))
 define KernelPackage/sched-bpf
   SUBMENU:=$(NETWORK_SUPPORT_MENU)
   TITLE:=Traffic shaper support for Berkeley Packet Filter
+  DEPENDS:=@!TARGET_qualcommax
   KCONFIG:= \
 	CONFIG_NET_CLS_BPF \
 	CONFIG_NET_ACT_BPF
@@ -929,7 +932,7 @@ $(eval $(call KernelPackage,sched-ipset))
 define KernelPackage/sched-mqprio-common
   SUBMENU:=$(NETWORK_SUPPORT_MENU)
   TITLE:=mqprio queue common dependencies support
-  DEPENDS:=@(LINUX_6_6||LINUX_6_12||LINUX_6_18)
+  DEPENDS:=@(LINUX_6_6||LINUX_6_12||LINUX_6_18||LINUX_7_3)
   HIDDEN:=1
   KCONFIG:=CONFIG_NET_SCH_MQPRIO_LIB
   FILES:=$(LINUX_DIR)/net/sched/sch_mqprio_lib.ko
@@ -945,7 +948,7 @@ $(eval $(call KernelPackage,sched-mqprio-common))
 define KernelPackage/sched-mqprio
   SUBMENU:=$(NETWORK_SUPPORT_MENU)
   TITLE:=Multi-queue priority scheduler (MQPRIO)
-  DEPENDS:=+kmod-sched-core +(LINUX_6_6||LINUX_6_12||LINUX_6_18):kmod-sched-mqprio-common
+  DEPENDS:=+kmod-sched-core +(LINUX_6_6||LINUX_6_12||LINUX_6_18||LINUX_7_3):kmod-sched-mqprio-common
   KCONFIG:=CONFIG_NET_SCH_MQPRIO
   FILES:=$(LINUX_DIR)/net/sched/sch_mqprio.ko
   AUTOLOAD:=$(call AutoProbe, sch_mqprio)
@@ -1085,10 +1088,12 @@ endef
 
 TCP_BBR_SYSCTL_CONF:=sysctl-tcp-bbr.conf
 
+ifneq ($(CONFIG_TARGET_zte),y)
 define KernelPackage/tcp-bbr/install
 	$(INSTALL_DIR) $(1)/etc/sysctl.d
 	$(INSTALL_DATA) ./files/$(TCP_BBR_SYSCTL_CONF) $(1)/etc/sysctl.d/12-tcp-bbr.conf
 endef
+endif
 
 $(eval $(call KernelPackage,tcp-bbr))
 
@@ -1516,7 +1521,7 @@ $(eval $(call KernelPackage,inet-mptcp-diag))
 define KernelPackage/xdp-sockets-diag
   SUBMENU:=$(NETWORK_SUPPORT_MENU)
   TITLE:=PF_XDP sockets monitoring interface support for ss utility
-  DEPENDS:=@KERNEL_XDP_SOCKETS
+  DEPENDS:=@KERNEL_XDP_SOCKETS +kmod-inet-diag
   KCONFIG:=CONFIG_XDP_SOCKETS_DIAG
   FILES:=$(LINUX_DIR)/net/xdp/xsk_diag.ko
   AUTOLOAD:=$(call AutoLoad,31,xsk_diag)
@@ -1607,7 +1612,7 @@ $(eval $(call KernelPackage,qrtr-tun))
 define KernelPackage/qrtr-smd
   SUBMENU:=$(NETWORK_SUPPORT_MENU)
   TITLE:=SMD IPC Router channels
-  DEPENDS:=+kmod-qrtr @TARGET_qualcommax
+  DEPENDS:=+kmod-qrtr @(TARGET_qualcommax||TARGET_qualcommbe)
   KCONFIG:=CONFIG_QRTR_SMD
   FILES:= $(LINUX_DIR)/net/qrtr/qrtr-smd.ko
   AUTOLOAD:=$(call AutoProbe,qrtr-smd)

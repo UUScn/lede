@@ -5,7 +5,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=rkbin
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 
 PKG_SOURCE_PROTO:=git
 PKG_SOURCE_URL:=https://github.com/rockchip-linux/rkbin.git
@@ -40,6 +40,12 @@ define rkbin/rk3328
   ATF:=rk33/rk322xh_bl31_v1.49.elf
   TPL:=rk33/rk3328_ddr_333MHz_v1.19.bin
   SPL:=rk33/rk322xh_miniloader_v2.50.bin
+endef
+
+define rkbin/rk3308
+  DEPENDS:=@TARGET_rockchip_armv8
+  ATF:=rk33/rk3308_bl31_v2.26.elf
+  TPL:=rk33/rk3308_ddr_589MHz_uart2_m1_v2.09.bin
 endef
 
 define rkbin/rk3399
@@ -80,6 +86,7 @@ define rkbin/rk3588
 endef
 
 VARIANTS:= \
+	rk3308 \
 	rk3328 \
 	rk3399 \
 	rk3528 \
