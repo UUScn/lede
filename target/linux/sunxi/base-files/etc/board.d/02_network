@@ -30,25 +30,47 @@ sunxi_setup_interfaces()
 	esac
 }
 
-nanopi_r1_get_mac()
+nanopi_r1_unicast_mac()
 {
-	local interface=$1
-	local eeprom_path="/sys/bus/i2c/devices/2-0051/eeprom"
-	local address
+	local mac
 
-	if [ -f "$eeprom_path" ]; then
-		address=$(get_mac_binary "$eeprom_path" 0xfa)
-		if [ "$interface" = "lan" ]; then
-			address=$(macaddr_setbit_la "$address")
-		fi
-	else
-		address=$(macaddr_generate_from_mmc_cid mmcblk1)
-		if [ "$interface" = "lan" ]; then
-			address=$(macaddr_add "$address" 1)
-		fi
+	mac=$(macaddr_canonicalize "$1")
+	case "$mac" in
+		""|00:00:00:00:00:00|?[13579bdf]:*) return 1 ;;
+	esac
+	echo "$mac"
+}
+
+nanopi_r1_setup_macs()
+{
+	local eeprom_path="/sys/bus/i2c/devices/2-0051/eeprom"
+	local address disk type
+
+	if [ -r "$eeprom_path" ]; then
+		wan_mac=$(nanopi_r1_unicast_mac "$(get_mac_binary "$eeprom_path" 0xfa)")
 	fi
 
-	echo "$address"
+	# Keep the permanent GMAC address when there is no board EEPROM.
+	address="$wan_mac"
+	if [ -z "$address" ] && [ "$(cat /sys/class/net/eth0/addr_assign_type 2>/dev/null)" = 0 ]; then
+		address=$(nanopi_r1_unicast_mac "$(cat /sys/class/net/eth0/address)")
+	fi
+
+	# MMC numbering varies. Prefer soldered eMMC over removable SD.
+	if [ -z "$address" ]; then
+		for type in MMC SD; do
+			for disk in /sys/class/block/mmcblk[0-9]; do
+				[ -r "$disk/device/cid" ] || continue
+				[ "$(cat "$disk/device/type")" = "$type" ] || continue
+				address=$(nanopi_r1_unicast_mac "$(macaddr_generate_from_mmc_cid "${disk##*/}")")
+				[ -n "$address" ] && break 2
+			done
+		done
+	fi
+
+	[ -n "$address" ] || return 0
+	lan_mac=$(macaddr_setbit_la "$address")
+	[ "$lan_mac" != "$address" ] || lan_mac=$(macaddr_add "$address" 1)
 }
 
 sunxi_setup_macs()
@@ -60,8 +82,7 @@ sunxi_setup_macs()
 
 	case "$board" in
 	friendlyarm,nanopi-r1)
-		wan_mac=$(nanopi_r1_get_mac wan)
-		lan_mac=$(nanopi_r1_get_mac lan)
+		nanopi_r1_setup_macs
 		;;
 	friendlyarm,nanopi-r1s-h5)
 		lan_mac=$(get_mac_binary "/sys/bus/i2c/devices/0-0051/eeprom" 0xfa)
