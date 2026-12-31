@@ -44,7 +44,8 @@ jobs:
           for option in TARGET_sunxi_cortexa7_DEVICE_friendlyarm_nanopi-r1 \
             TARGET_ROOTFS_EXT4FS PACKAGE_u-boot-nanopi_r1 PACKAGE_kmod-usb-net-rtl8152 \
             PACKAGE_kmod-brcmfmac PACKAGE_cypress-firmware-43430-sdio \
-            PACKAGE_brcmfmac-nvram-43430-sdio PACKAGE_luci LUCI_LANG_zh_Hans; do
+            PACKAGE_brcmfmac-nvram-43430-sdio PACKAGE_luci LUCI_LANG_zh_Hans \
+            PACKAGE_python3 PACKAGE_openssh-sftp-server DROPBEAR_SFTPSERVER; do
             grep -Fx "CONFIG_${option}=y" .config || {
               echo "::error::Missing CONFIG_${option}=y after make defconfig"
               exit 1

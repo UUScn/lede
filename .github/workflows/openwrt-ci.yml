@@ -47,10 +47,16 @@ jobs:
           ./scripts/feeds update -a
           ./scripts/feeds install -af
 
-      - name: Configure x86-64 firmware
+      - name: Configure x86-64 firmware and check Ansible prerequisites
         run: |
           cp .github/configs/x86-64.config .config
           make defconfig
+          for option in PACKAGE_python3 PACKAGE_openssh-sftp-server DROPBEAR_SFTPSERVER; do
+            grep -Fx "CONFIG_${option}=y" .config || {
+              echo "::error::Missing CONFIG_${option}=y after make defconfig"
+              exit 1
+            }
+          done
 
       - name: Download packages
         run: make download -j"$(nproc)"
