@@ -1,0 +1,31 @@
+# NanoPi R1 实机检查记录
+
+2026-12-31，通过 SSH 只读检查 FriendlyARM NanoPi R1（Allwinner H3，1 GiB 内存）。
+使用 [CI 52424462130](https://github.com/UUScn/lede/actions/runs/52424462130)
+生成的 LEDE 25.12.7 镜像，版本为 `r0-d7e41278`，内核为 Linux 6.18.71。
+系统从 SD 卡启动，板上另有 8 GB eMMC。
+
+## 修复前的高优先级问题
+
+| 项目 | 实机证据 | 源码检查 |
+| --- | --- | --- |
+| Wi-Fi | `brcmfmac` 已加载，固件和 AP6212 校准文件齐全。只有 `mmc0` 和 `mmc2`，SDIO 和无线设备列表为空。 | `pwrseq` 等待 RTC 的 `osc32k-out`，`1c10000.mmc` 随后一直等待。Cortex-A7 选择了 `RTC_DRV_SUN6I`，但合并后的内核配置关闭了它依赖的 `RTC_CLASS`。 |
+| LAN 地址 | RTL8152 的硬件地址全零，驱动分配了随机地址。`/etc/board.json` 和 UCI 中 `eth1` 的 MAC 值均为单个 `:`。 | 没有找到板载 EEPROM。原脚本固定读取 `mmcblk1`，而 SD 卡是 `mmcblk0`，eMMC 是 `mmcblk2`。 |
+| CPU 温控 | 温度传感器和调频驱动正常，设备树定义了降频映射。被动温控阈值为 80°C，临界阈值为 100°C，未注册任何 `cooling_device`。 | 合并后的配置开启了 `CPU_THERMAL`，但关闭了 `CPU_FREQ_THERMAL`。未做高温测试。 |
+
+## 其他观察
+
+- 两个网口均已识别。`eth1` 在约 70 分钟内有 59 次链路状态变化，收发错误计数均为零。需在网线和对端保持连接时复测，暂不能归因于 MAC 配置。
+- GPIO 按键节点没有绑定驱动。蓝牙 UART 节点存在，系统缺少蓝牙支持。两项单独跟踪。
+- 四核 CPU、温度传感器、看门狗、LED、SD 卡、eMMC 和 USB 存储驱动均已识别。未插入外部 USB 存储设备验证读写。
+
+## 新镜像复测清单
+
+首次启动时保持网络隔离，通过有线连接检查无线加密设置。当前无线探测脚本在没有板级默认值时可能生成开放热点。
+
+| 项目 | 检查方法 | 通过条件 |
+| --- | --- | --- |
+| RTC 与 SDIO | `ls /sys/class/rtc /sys/class/mmc_host /sys/bus/sdio/devices`，`cat /sys/kernel/debug/devices_deferred` | 出现 RTC、Wi-Fi 对应的 MMC 主机和 SDIO 设备，原有两项等待消失。 |
+| 无线网络 | `iw phy`，`uci -q show wireless \| grep '=wifi-device$'` | 出现无线 PHY、无线配置和 LuCI 无线菜单。设置密码后验证客户端连接。 |
+| LAN | `cat /sys/class/net/eth1/address /sys/class/net/br-lan/address /sys/class/net/eth0/address` | 在同一块板上重启两次，LAN 地址合法、稳定，且与 WAN 不同。分别检查全新配置和保留旧配置的升级路径。 |
+| 温控 | `cat /sys/class/thermal/cooling_device*/type`，`ls -l /sys/class/thermal/thermal_zone0/cdev*` | 可见 CPU 调频降温设备，且已绑定到 CPU 温区。无需加热板子。 |
