@@ -43,7 +43,8 @@ jobs:
           make defconfig
           for option in TARGET_sunxi_cortexa7_DEVICE_friendlyarm_nanopi-r1 \
             TARGET_ROOTFS_EXT4FS PACKAGE_u-boot-nanopi_r1 PACKAGE_kmod-usb-net-rtl8152 \
-            PACKAGE_kmod-brcmfmac PACKAGE_cypress-firmware-43430-sdio \
+            PACKAGE_kmod-brcmfmac BRCMFMAC_SDIO PACKAGE_wpad-openssl \
+            PACKAGE_cypress-firmware-43430-sdio \
             PACKAGE_brcmfmac-nvram-43430-sdio PACKAGE_luci LUCI_LANG_zh_Hans \
             PACKAGE_python3 PACKAGE_openssh-sftp-server DROPBEAR_SFTPSERVER; do
             grep -Fx "CONFIG_${option}=y" .config || {
@@ -62,6 +63,13 @@ jobs:
         run: |
           mkdir artifact
           cp .config artifact/nanopi-r1.config
+          cp build_dir/target-*/linux-sunxi_cortexa7/linux-[0-9]*/.config artifact/kernel.config
+          for option in RTC_CLASS RTC_DRV_SUN6I PWRSEQ_SIMPLE MMC_SUNXI CPU_FREQ_THERMAL; do
+            grep -Fx "CONFIG_${option}=y" artifact/kernel.config || {
+              echo "::error::Missing CONFIG_${option}=y in the built kernel"
+              exit 1
+            }
+          done
           output=bin/targets/sunxi/cortexa7
           cp "$output"/*-friendlyarm_nanopi-r1-ext4-sdcard.img.gz \
             "$output"/*.manifest "$output"/*.buildinfo artifact/
