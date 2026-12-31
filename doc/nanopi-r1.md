@@ -19,6 +19,17 @@
 - GPIO 按键节点没有绑定驱动。蓝牙 UART 节点存在，系统缺少蓝牙支持。两项单独跟踪。
 - 四核 CPU、温度传感器、看门狗、LED、SD 卡、eMMC 和 USB 存储驱动均已识别。未插入外部 USB 存储设备验证读写。
 
+## 与 FriendlyARM 源码的对照
+
+- FriendlyWrt 的 [R1 设备定义](https://github.com/friendlyarm/friendlywrt/blob/dc0d9dc877638c2107998c180e8741260a352a66/target/linux/sunxi/image/cortexa7.mk#L54-L62)同样使用 `brcmfmac` 和 Cypress 43430 SDIO 固件。[网口脚本](https://github.com/friendlyarm/friendlywrt/blob/dc0d9dc877638c2107998c180e8741260a352a66/target/linux/sunxi/base-files/etc/board.d/02_network#L32-L51)也在缺少 EEPROM 时假定存在 `mmcblk1`。该分支的 [sunxi 内核](https://github.com/friendlyarm/friendlywrt/blob/dc0d9dc877638c2107998c180e8741260a352a66/target/linux/sunxi/Makefile#L13) 为 6.12。
+- 厂商 [H3 镜像脚本](https://github.com/friendlyarm/sd-fuse_h3/blob/master/build-kernel.sh#L26-L33)引用了另一套 4.14 内核。[默认配置](https://github.com/friendlyarm/linux/blob/ec36a7d5dfaa66f2b108114cc58ff2a3ddef26c6/arch/arm/configs/sunxi_defconfig#L1029)开启 RTC，[旧版 R1 设备树](https://github.com/friendlyarm/linux/blob/ec36a7d5dfaa66f2b108114cc58ff2a3ddef26c6/arch/arm/boot/dts/sun8i-h3-nanopi-r1.dts#L49-L55)给 Wi-Fi 上电留了 200 ms 延迟。[Linux 6.18 设备树](https://github.com/torvalds/linux/blob/v6.18/arch/arm/boot/dts/allwinner/sun8i-h3-nanopi-r1.dts#L46-L51)明确请求 RTC 输出的 32 kHz 时钟。本次保留 6.18 的设备树。
+
+## 本分支修复及验证范围
+
+- 在 sunxi Cortex-A7 的 Linux 6.18 配置中启用 `RTC_CLASS` 和 `CPU_FREQ_THERMAL`。用仓库的配置合并脚本和 Linux 6.18.71 的 ARM `olddefconfig` 对照验证，修复后的配置保留了 `RTC_DRV_SUN6I=y` 和 `CPU_FREQ_THERMAL=y`。CI 另行核对实际构建的 `kernel.config`。
+- R1 优先读取有效的 EEPROM 地址。缺少 EEPROM 时保留 WAN 的硬件地址，优先用永久的 `eth0` 地址派生 LAN 地址，再按介质类型依次尝试 eMMC 和 SD 卡。没有可靠来源时跳过地址覆盖。升级脚本只替换 R1 上 `eth1` 的单个 `:`，保留手动配置。
+- 已模拟验证不同存储组合、无效 EEPROM、LAN 与 WAN 地址区分和旧配置迁移。以下实机复测尚未执行。
+
 ## 新镜像复测清单
 
 首次启动时保持网络隔离，通过有线连接检查无线加密设置。当前无线探测脚本在没有板级默认值时可能生成开放热点。
