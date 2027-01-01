@@ -1,0 +1,16 @@
+Keep the onboard SDIO radio at mmc1 regardless of the probe order. The
+wireless configuration identifies it by its full sysfs path, including
+the MMC host index.
+
+--- a/arch/arm/boot/dts/allwinner/sun8i-h3-nanopi-r1.dts
++++ b/arch/arm/boot/dts/allwinner/sun8i-h3-nanopi-r1.dts
+@@ -16,6 +16,9 @@
+ 		serial1 = &uart1;
+ 		ethernet0 = &emac;
+ 		ethernet1 = &wifi;
++		mmc0 = &mmc0;
++		mmc1 = &mmc1;
++		mmc2 = &mmc2;
+ 	};
+ 
+ 	reg_gmac_3v3: gmac-3v3 {

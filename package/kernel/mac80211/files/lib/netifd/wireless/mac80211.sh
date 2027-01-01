@@ -1207,6 +1207,16 @@ drv_mac80211_setup() {
 	hostapd_noscan=
 	for_each_interface "ap" mac80211_check_ap
 
+	# The R1's brcmfmac firmware gets its SSID on AP start. A beacon
+	# update alone can leave it advertising the previous name.
+	local old_ssids="" new_ssids=""
+	case "$path" in
+		platform/soc/1c10000.mmc/mmc_host/*)
+			[ "$(board_name)" = "friendlyarm,nanopi-r1" ] &&
+				old_ssids="$(grep -E '^ssid2?=' "$hostapd_conf_file" 2>/dev/null)"
+		;;
+	esac
+
 	rm -f "$hostapd_conf_file"
 
 	for_each_interface "sta adhoc mesh" mac80211_set_noscan
@@ -1218,7 +1228,8 @@ drv_mac80211_setup() {
 	for_each_interface "ap" mac80211_prepare_vif
 	NEW_MD5=$(test -e "${hostapd_conf_file}" && md5sum ${hostapd_conf_file})
 	OLD_MD5=$(uci -q -P /var/state get ${state}.md5)
-	if [ "${NEWAPLIST}" != "${OLDAPLIST}" ]; then
+	[ -z "$old_ssids" ] || new_ssids="$(grep -E '^ssid2?=' "$hostapd_conf_file" 2>/dev/null)"
+	if [ "${NEWAPLIST}" != "${OLDAPLIST}" ] || [ "$old_ssids" != "$new_ssids" ]; then
 		mac80211_vap_cleanup hostapd "${OLDAPLIST}"
 	fi
 	[ -n "${NEWAPLIST}" ] && mac80211_iw_interface_add "$phy" "${NEWAPLIST%% *}" __ap "" "$radio"

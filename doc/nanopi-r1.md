@@ -28,7 +28,18 @@
 
 - 在 sunxi Cortex-A7 的 Linux 6.18 配置中启用 `RTC_CLASS` 和 `CPU_FREQ_THERMAL`。用仓库的配置合并脚本和 Linux 6.18.71 的 ARM `olddefconfig` 对照验证，修复后的配置保留了 `RTC_DRV_SUN6I=y` 和 `CPU_FREQ_THERMAL=y`。CI 另行核对实际构建的 `kernel.config`。
 - R1 优先读取有效的 EEPROM 地址。缺少 EEPROM 时保留 WAN 的硬件地址，优先用永久的 `eth0` 地址派生 LAN 地址，再按介质类型依次尝试 eMMC 和 SD 卡。没有可靠来源时跳过地址覆盖。升级脚本只替换 R1 上 `eth1` 的单个 `:`，保留手动配置。
-- 已模拟验证不同存储组合、无效 EEPROM、LAN 与 WAN 地址区分和旧配置迁移。以下实机复测尚未执行。
+- 已模拟验证不同存储组合、无效 EEPROM、LAN 与 WAN 地址区分和旧配置迁移。
+
+## 2027-01-01 无线复测
+
+实机运行 `r0-087d6b09`。已出现 `rtc0`、SDIO 设备和 `wlan0`，原有的两项驱动等待消失。温控设备列表中出现了 `cpufreq-cpu0`。
+
+- **重复配置**。同一个 Wi-Fi 控制器 `1c10000.mmc` 的旧路径包含 `mmc1`，本次启动为 `mmc0`。原来的 `radio0` 找不到 PHY，`radio1` 在运行。现有的加密 AP 只关联了 `radio1`。R1 设备树缺少 MMC 别名，[内核分配主机编号](https://github.com/gregkh/linux/blob/v6.18.71/drivers/mmc/core/host.c)时使用空闲编号。路径变化触发了无线自动探测。
+- **改名延迟**。客户端一度仍能看到旧名称。设备记录了三次 BSS 更新。启动约 330 秒后 SDIO 命令开始超时，约 377 秒时固件崩溃并自动恢复，PHY 从 `phy0` 变为 `phy1`。复查时 UCI、hostapd 和 `iw dev` 均为新名称，随后客户端也看到了新名称。没有证据证明改名导致崩溃。
+
+后续改动固定 SD 卡为 `mmc0`、板载 Wi-Fi 为 `mmc1`、eMMC 为 `mmc2`。保留配置升级时，在 `10-wifi-detect` 前迁移旧路径，优先保留已配置的网络。无线配置节名可以继续叫 `radio1`，与内核编号无关。
+
+板载热点改名时重新启动 AP，让 [brcmfmac](https://github.com/gregkh/linux/blob/v6.18.39/drivers/net/wireless/broadcom/brcm80211/brcmfmac/cfg80211.c#L5299-L5309) 重新下发 SSID。设备树编译、临时 UCI 配置迁移和模拟 hostapd 调用已验证。仍需用新镜像做下列实机复测。
 
 ## 新镜像复测清单
 
@@ -38,5 +49,7 @@
 | --- | --- | --- |
 | RTC 与 SDIO | `ls /sys/class/rtc /sys/class/mmc_host /sys/bus/sdio/devices`，`cat /sys/kernel/debug/devices_deferred` | 出现 RTC、Wi-Fi 对应的 MMC 主机和 SDIO 设备，原有两项等待消失。 |
 | 无线网络 | `iw phy`，`uci -q show wireless \| grep '=wifi-device$'` | 出现无线 PHY、无线配置和 LuCI 无线菜单。设置密码后验证客户端连接。 |
+| 无线配置持久性 | 保留旧配置升级后，连续冷启动两次。用 `iw dev` 确认 PHY 编号，再用 `iwinfo nl80211 path phy0` 检查路径（按实际编号替换 `phy0`）。 | 板载 Wi-Fi 路径稳定包含 `mmc1`，加密和名称保留，不再新建默认热点。 |
+| 热点改名 | 有线连接下修改 SSID 并应用，用另一台设备按同一 BSSID 重新扫描、连接。 | 无需重启整机即可看到新名称并连接。另查内核日志有无 SDIO 超时或固件崩溃。 |
 | LAN | `cat /sys/class/net/eth1/address /sys/class/net/br-lan/address /sys/class/net/eth0/address` | 在同一块板上重启两次，LAN 地址合法、稳定，且与 WAN 不同。分别检查全新配置和保留旧配置的升级路径。 |
 | 温控 | `cat /sys/class/thermal/cooling_device*/type`，`ls -l /sys/class/thermal/thermal_zone0/cdev*` | 可见 CPU 调频降温设备，且已绑定到 CPU 温区。无需加热板子。 |
